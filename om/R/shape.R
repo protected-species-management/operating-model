@@ -7,7 +7,25 @@
 #' @param time equilibrium time horizon over which values are calculated (defaults to value in \code{object@settings$ref_points})
 #' @param iterations numeric value indicating number of iterations for when \code{stochastic = TRUE} (defaults to value in \code{settings$ref_points})
 #' @param verbose logical value indicating whether values \code{stochastic}, \code{time} or \code{iterations} should be printed
-#' @param safe logical value indicating whether RTMB model should be recompiled with each sample (resulting in a more stable estimation)
+#' @param safe logical value indicating whether the RTMB model should be
+#' recompiled for each life-history sample. Defaults to \code{TRUE}; see the
+#' note below for when recompilation is necessary.
+#' @note Keep \code{safe = TRUE} when the integer age at maturity (\code{m})
+#' or age at selectivity (\code{v}) can differ between life-history samples.
+#' These ages are converted to ordinary integers when the RTMB model is taped
+#' and determine age-specific indexing and maturity/selectivity vectors.
+#' Updating numerical inputs on a reused tape does not rebuild these
+#' structural operations. Reusing a tape after either integer age changes
+#' can therefore produce incorrect estimates.
+#'
+#' With \code{safe = TRUE}, the model is recompiled for each sample so that
+#' these operations reflect the current sampled ages. This is the safer
+#' default, but requires additional compilation time and temporary memory.
+#' Consider \code{safe = FALSE} only when the integer values of \code{m} and
+#' \code{v} remain fixed across samples and the taped model structure and
+#' input dimensions remain unchanged. In that case, the tapes are reused
+#' and their numerical inputs refreshed. This avoids repeated compilation,
+#' but does not remove the memory required by the stochastic tape itself.
 #' @param value numeric value or vector of length equal to \code{object@samples}
 #' @param ... arguments for the generic function definition
 #' @seealso \code{\link{rp}}
@@ -44,6 +62,9 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
     NITER      <- get("NITER")
     STOCHASTIC <- get("STOCHASTIC")
     rng_seed   <- get("rng_seed")
+
+    # Deterministic bootstrap objectives use only the first error row.
+    deterministic_env <- list2env(list(NTIME = get("NTIME"), SITER = 1L))
     
     # check pars
     for (a in c("m", "s", "l", "b", "v")) {
@@ -272,8 +293,8 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
 	v <- pars_sample$v
 	b <- pars_sample$b
     
-	s <- .survivorship(s, env = ENV)
-	e <- .epsilon(env = ENV)
+s <- .survivorship(s, env = deterministic_env)
+e <- .epsilon(env = deterministic_env)
 	
     # function to estimate h_mnpl
     # given shape
@@ -294,6 +315,7 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
 	
 		# tidy up
 		rm(h1, h2, i1, i2)
+invisible(gc(verbose = FALSE))
 		
 	    # simulate stochastic
 		# survivorship
@@ -350,9 +372,13 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
 			# NECESSARY                            #
 			########################################
 			if (SAFE) {
+
+    # Release previous native tapes before allocating their replacements.
+    rm(h1, h2, i1, i2)
+    invisible(gc(verbose = FALSE))
 			    
-			    s <- .survivorship(s, env = ENV)
-			    e <- .epsilon(env = ENV)
+    s <- .survivorship(s, env = deterministic_env)
+    e <- .epsilon(env = deterministic_env)
 			    
     			# function to estimate h_mnpl
     			# given shape
@@ -371,6 +397,9 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
     			h_logit_init   <- h2(shape_log_init)
     			
     			if (STOCHASTIC) {
+
+        rm(h1, h2, i1, i2)
+        invisible(gc(verbose = FALSE))
     			    
     			    # simulate stochastic
     			    # survivorship
@@ -397,9 +426,11 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
     			    h_values[i]     <- .ilogit(h2(log(shape_values[i])))
     			}
 			} else {
-			    
-			    s <- .survivorship(s, ifelse(STOCHASTIC, object@settings$cv$survivorship, 0), env = ENV)
-			    e <- .epsilon(ifelse(STOCHASTIC, object@settings$cv$birth, 0), env = ENV)
+
+    # Match the input dimensions used when the reused tapes were compiled.
+    error_env <- if (STOCHASTIC) ENV else deterministic_env
+    s <- .survivorship(s, ifelse(STOCHASTIC, object@settings$cv$survivorship, 0), env = error_env)
+    e <- .epsilon(ifelse(STOCHASTIC, object@settings$cv$birth, 0), env = error_env)
 			    
 			    h2$force.update()
 			    i2$force.update()
@@ -416,6 +447,9 @@ setMethod("shape", signature = c(object = "om", depletion = "numeric"), function
     
     # record harvest rates
     object@targets$harvest_rate <- h_values
+
+    rm(h1, h2, i1, i2)
+    invisible(gc(verbose = FALSE))
     
     # return
     return(object)

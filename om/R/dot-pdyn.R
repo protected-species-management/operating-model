@@ -3,7 +3,7 @@
     
 	NAGES <- get("NAGES", envir = env)
 	NTIME <- get("NTIME", envir = env)
-if (length(survivorship) == 1L) survivorship <- rep(survivorship, NTIME)
+    if (length(survivorship) == 1L) survivorship <- rep(survivorship, NTIME)
 	
 	age_mat <- as.integer(maturity)
 	age_pat <- age_mat + 1L
@@ -195,7 +195,7 @@ if (length(survivorship) == 1L) survivorship <- rep(survivorship, NTIME)
     
 	NAGES <- get("NAGES", envir = env)
 	NTIME <- get("NTIME", envir = env)
-if (length(survivorship) == 1L) survivorship <- rep(survivorship, NTIME)
+    if (length(survivorship) == 1L) survivorship <- rep(survivorship, NTIME)
 	
 	age_mat <- as.integer(maturity)
 	age_pat <- age_mat + 1L

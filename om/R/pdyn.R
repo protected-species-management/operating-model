@@ -308,7 +308,7 @@ setMethod("pdyn", signature = "om", function(object, stochastic, iterations, tim
         # harvest rate calculation
         # from captures
         hr_calc <- function(capture, numbers, selectivity) {
-            ifelse(sum(numbers * selectivity) > 0, min(sum(numbers * selectivity), .capture_error(capture) / sum(numbers * selectivity)), NA_real_)
+            ifelse(sum(numbers * selectivity) > 0, min(sum(numbers * selectivity), capture / sum(numbers * selectivity)), NA_real_)
         }
     
         #######################
@@ -495,7 +495,7 @@ setMethod("pdyn", signature = "om", function(object, stochastic, iterations, tim
                 
                 # values per-year
                 proj_h[j,]         <- h
-                proj_catch[j,]     <- apply(sweep(n, 1, sel, "*"), 2, sum)[-NTIME] * h
+                proj_catch[j,]     <- vapply(apply(sweep(n, 1, sel, "*"), 2, sum)[-NTIME] * h, .capture_error, numeric(1))
                 proj_depletion[j,] <- apply(n[-1,], 2, sum) / sum(k[-1])
                 proj_n[j,]         <- apply(n[-1, , drop = FALSE], 2, sum)
                 proj_pst[j,]       <- pst
